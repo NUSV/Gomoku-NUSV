@@ -86,36 +86,33 @@ fun GamePage(
         }
     }
     Surface(color = theme.uiBackground, modifier = modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            Header(controller, theme, nav)
-            BoxWithConstraints(Modifier.fillMaxSize().weight(1f)) {
-                val panelMaxHeight = maxHeight * 0.45f
-                val boardMaxHeight = maxHeight * 0.55f
-                if (maxWidth > 720.dp) {
-                    Row(Modifier.fillMaxSize().padding(16.dp)) {
-                        BoardArea(controller, theme, Modifier.weight(1f))
-                        Spacer(Modifier.width(16.dp))
-                        ControlPanel(controller, theme, onThemeChange, nav = nav, modifier = Modifier.width(300.dp))
-                    }
-                } else {
-                    Column(Modifier.fillMaxSize().padding(12.dp)) {
-                        BoardArea(
-                            controller,
-                            theme,
-                            Modifier
-                                .weight(1f)
-                                .heightIn(max = boardMaxHeight)
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        ControlPanel(
-                            controller,
-                            theme,
-                            onThemeChange,
-                            nav = nav,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = panelMaxHeight)
-                        )
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            if (maxWidth < 600.dp) {
+                MobileGameLayout(controller, theme, nav, onThemeChange)
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    Header(controller, theme, nav)
+                    BoxWithConstraints(Modifier.fillMaxSize().weight(1f)) {
+                        val panelMaxH = maxHeight * 0.45f
+                        if (maxWidth > 720.dp) {
+                            Row(Modifier.fillMaxSize().padding(16.dp)) {
+                                BoardArea(controller, theme, Modifier.weight(1f))
+                                Spacer(Modifier.width(16.dp))
+                                ControlPanel(controller, theme, onThemeChange, nav = nav, modifier = Modifier.width(300.dp))
+                            }
+                        } else {
+                            Column(Modifier.fillMaxSize().padding(12.dp)) {
+                                BoardArea(controller, theme, Modifier.weight(1f))
+                                Spacer(Modifier.height(12.dp))
+                                ControlPanel(
+                                    controller,
+                                    theme,
+                                    onThemeChange,
+                                    nav = nav,
+                                    modifier = Modifier.fillMaxWidth().heightIn(max = panelMaxH)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -125,6 +122,171 @@ fun GamePage(
     ResultDialog(controller, theme)
     ResignDialog(controller, theme)
     RestoreDialog(controller, theme)
+}
+
+/**
+ * 手机强化布局：顶栏（返回/回合/计时/设置）+ 最大化棋盘 + 底栏操作。
+ * 设置与对局信息收进"更多"对话框，避免占用棋盘空间。
+ */
+@Composable
+private fun MobileGameLayout(
+    controller: GameController,
+    theme: BoardTheme,
+    nav: com.gomoku.nusv.ui.nav.NavController,
+    onThemeChange: (BoardTheme) -> Unit
+) {
+    var showMore by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize()) {
+        // 顶栏
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(theme.uiSurface)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(
+                onClick = { nav.back() },
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text("←", fontSize = 16.sp)
+            }
+            Spacer(Modifier.width(10.dp))
+            StoneDot(controller.currentStone, theme)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    when {
+                        controller.status.isOver -> I18n.t("game_over")
+                        controller.aiThinking -> I18n.t("ai_thinking")
+                        controller.lanMode -> if (controller.lanRole == LanRole.HOST) I18n.t("lan_you_black") else I18n.t("lan_you_white")
+                        controller.isVsAi -> if (controller.currentStone == controller.playerColor) I18n.t("your_turn") else I18n.t("ai_thinking")
+                        else -> if (controller.currentStone == Stone.BLACK) I18n.t("black_turn") else I18n.t("white_turn")
+                    },
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = theme.textPrimary
+                )
+                Text(
+                    "${I18n.t("move_count")} ${controller.moveHistory.size}",
+                    fontSize = 10.sp,
+                    color = theme.textSecondary
+                )
+            }
+            Text(
+                formatClock(controller.turnSecondsLeft),
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (controller.turnSecondsLeft <= 10 && controller.config.timerEnabled) Color(0xFFD32F2F) else theme.textPrimary
+            )
+            Spacer(Modifier.width(6.dp))
+            OutlinedButton(
+                onClick = { showMore = true },
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text("⋮", fontSize = 16.sp)
+            }
+        }
+
+        // 棋盘（最大化）
+        BoardArea(controller, theme, Modifier.weight(1f))
+
+        // 底栏操作
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(theme.uiSurface)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            MobileActionButton(I18n.t("undo"), enabled = controller.moveHistory.isNotEmpty() && !controller.aiThinking, theme, Modifier.weight(1f)) {
+                controller.undo()
+            }
+            MobileActionButton(
+                I18n.t("powerup_hint") + " " + controller.powerupCount(com.gomoku.nusv.data.PowerupType.HINT),
+                enabled = controller.powerupCount(com.gomoku.nusv.data.PowerupType.HINT) > 0 &&
+                    !controller.aiThinking && controller.isPlayerTurn && !controller.status.isOver,
+                theme,
+                Modifier.weight(1f)
+            ) {
+                controller.useHint()
+            }
+            MobileActionButton(
+                I18n.t("powerup_time") + " " + controller.powerupCount(com.gomoku.nusv.data.PowerupType.TIMEBOOST),
+                enabled = controller.powerupCount(com.gomoku.nusv.data.PowerupType.TIMEBOOST) > 0 &&
+                    !controller.status.isOver && controller.isPlayerTurn,
+                theme,
+                Modifier.weight(1f)
+            ) {
+                controller.useTimeBoost()
+            }
+            MobileActionButton(I18n.t("more"), enabled = true, theme, Modifier.weight(1f)) {
+                showMore = true
+            }
+        }
+    }
+
+    // 更多：全屏设置对话框
+    if (showMore) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { showMore = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                color = theme.uiBackground,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Column(Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(theme.uiSurface)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            I18n.t("settings"),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = theme.textPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { showMore = false }) {
+                            Text(I18n.t("close"), fontSize = 14.sp)
+                        }
+                    }
+                    BoxWithConstraints(Modifier.fillMaxSize().weight(1f).padding(12.dp)) {
+                        ControlPanel(
+                            controller,
+                            theme,
+                            onThemeChange,
+                            nav = nav,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MobileActionButton(
+    label: String,
+    enabled: Boolean,
+    theme: BoardTheme,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+    ) {
+        Text(label, fontSize = 12.sp, maxLines = 1)
+    }
 }
 
 @Composable
@@ -685,8 +847,14 @@ private fun ResultDialog(controller: GameController, theme: BoardTheme) {
             }
         },
         confirmButton = {
-            Button(onClick = { controller.showResultDialog = false; controller.restart() }) {
-                Text(I18n.t("play_again"))
+            if (controller.lanMode) {
+                Button(onClick = { controller.showResultDialog = false }) {
+                    Text(I18n.t("close"))
+                }
+            } else {
+                Button(onClick = { controller.showResultDialog = false; controller.restart() }) {
+                    Text(I18n.t("play_again"))
+                }
             }
         },
         dismissButton = {

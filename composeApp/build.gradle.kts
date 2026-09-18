@@ -84,8 +84,8 @@ android {
         applicationId = "com.gomoku.nusv"
         minSdk = 26
         targetSdk = 36
-        versionCode = 23
-        versionName = "1.6.4"
+        versionCode = 24
+        versionName = "1.7.0-M"
     }
     packaging {
         resources {
@@ -100,6 +100,10 @@ android {
         create("automotive") {
             dimension = "device"
             applicationIdSuffix = ".automotive"
+        }
+        create("mobile") {
+            dimension = "device"
+            applicationIdSuffix = ".mobile"
         }
     }
     buildTypes {
@@ -120,7 +124,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Deb, TargetFormat.Msi)
             packageName = "Gomoku-NUSV"
-            packageVersion = "1.6.4"
+            packageVersion = "1.7.0"
             description = "Gomoku-NUSV - a cross-platform Gomoku (Five in a Row) game"
             vendor = "Gomoku"
         }

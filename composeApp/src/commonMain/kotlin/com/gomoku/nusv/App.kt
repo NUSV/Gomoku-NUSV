@@ -57,6 +57,13 @@ fun App() {
     LaunchedEffect(Unit) {
         controller.startTimer()
     }
+
+    // 局域网开局：无论当前在哪个页面都进入对局页
+    LaunchedEffect(controller.lanGameStarted) {
+        if (controller.lanGameStarted && nav.currentPage != Page.GAME) {
+            nav.navigate(Page.GAME)
+        }
+    }
     DisposableEffect(Unit) {
         onDispose { sound.dispose() }
     }
